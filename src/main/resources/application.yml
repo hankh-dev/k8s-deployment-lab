@@ -1,0 +1,67 @@
+spring:
+  application:
+    name: deployment-lab
+
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:deployment_lab}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 기본값에 의존하지 않고 명시한다. 나중에 커넥션 풀 고갈 실험에서 이 값을 조정한다.
+    hikari:
+      pool-name: deployment-lab-pool
+      maximum-pool-size: 10
+      minimum-idle: 10
+      connection-timeout: 3000
+      validation-timeout: 1000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      keepalive-time: 30000
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  # graceful shutdown: 진행 중인 요청(3초짜리)이 끝날 때까지 기다린다.
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+  modulith:
+    events:
+      jdbc:
+        # 이벤트 발행 레지스트리 테이블을 기동 시 생성한다. 기본값이 false라 반드시 켜야 한다.
+        schema-initialization:
+          enabled: true
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: io.github.leihn.deploymentlab
+  configuration:
+    # 2차 캐시는 JVM 로컬이라 파드가 여러 개면 데이터가 불일치한다. 캐싱은 나중에 Redis로.
+    cache-enabled: false
+    map-underscore-to-camel-case: true
+
+app:
+  order:
+    # 배포 중 5xx 실험을 하려면 오래 걸리는 요청이 필요하다.
+    processing-delay-ms: 3000
+
+logging:
+  level:
+    io.github.leihn.deploymentlab: INFO

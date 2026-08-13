@@ -1,0 +1,41 @@
+# eksctl create cluster -f cluster.yaml
+# 작업이 끝나면 반드시: eksctl delete cluster -f cluster.yaml
+#
+# 쿠버네티스 버전은 일부러 적지 않았다. eksctl이 그 시점의 기본(지원되는) 버전을 고르게 둔다.
+# 특정 버전을 박아두면 나중에 지원 종료된 버전을 요청하게 된다.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: deployment-lab
+  region: ap-northeast-2
+
+managedNodeGroups:
+  - name: ng-small
+    # t3.medium이 아니다. 이 계정은 AWS Free Plan이라 프리티어 대상 인스턴스 타입만
+    # launch할 수 있고 t3.medium은 대상이 아니다:
+    #   InvalidParameterCombination: The specified instance type is not eligible for Free Tier.
+    #
+    # 문제는 EKS 관리형 노드그룹이 이 에러를 표면화하지 않는다는 것이다.
+    # 노드그룹은 health.issues가 빈 채로 CREATING에 무한정 머무른다. README 9번 참고.
+    #
+    # 인스턴스 타입을 바꾸기 전에 반드시 `aws ec2 run-instances`로 실제 launch가
+    # 되는지 확인할 것. dry-run은 프리티어 제한을 잡아내지 못한다.
+    #
+    # t3.small 2대를 쓰는 이유:
+    # 이 워크로드의 메모리 요청 합계는 약 1.7Gi다. t3.small의 할당 가능 메모리는
+    # 2048Mi - kube-reserved(376Mi) - eviction(100Mi) ≈ 1572Mi라 1대로는 안 들어간다.
+    # 2대로 나누면 여유 있게 들어가고, 파드가 실제로 여러 노드에 분산되어
+    # 롤링 업데이트 관찰도 단일 노드보다 현실에 가깝다.
+    #
+    # 프리티어 대상 중 더 큰 타입(m7i-flex.large 8GiB $0.1177/h,
+    # c7i-flex.large 4GiB $0.0958/h)도 쓸 수 있지만 이 워크로드에는 과하다.
+    # t3.small 2대 = $0.052/h 로 절반 이하다.
+    # (t4g.* 는 ARM64라 amd64 이미지와 맞지 않으니 주의.)
+    instanceType: t3.small
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 3
+    spot: false
+    volumeSize: 20
+    volumeType: gp3

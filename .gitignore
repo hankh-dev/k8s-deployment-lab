@@ -1,0 +1,48 @@
+# Claude Code
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Gradle
+.gradle/
+build/
+!**/src/**/build/
+
+# Java
+*.class
+*.jar
+*.war
+*.log
+hs_err_pid*
+replay_pid*
+
+# gradle-wrapper.jar는 커밋해야 clone 후 ./gradlew가 동작한다.
+# 이 예외는 반드시 `*.jar` 뒤에 와야 한다 — gitignore는 나중 패턴이 이긴다.
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 로컬 환경 / 시크릿 (절대 커밋 금지)
+.env
+.env.local
+*.pem
+*.key
+k8s/**/secret.yaml
+k8s/**/*-secret.yaml
+
+# AWS
+.aws/
+kubeconfig
+*.kubeconfig

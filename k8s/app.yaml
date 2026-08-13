@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-api
+  namespace: deployment-lab
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: order-api
+  template:
+    metadata:
+      labels:
+        app: order-api
+    spec:
+      # 앱의 graceful shutdown 예산(20s)보다 길게 준다. 짧으면 진행 중인 3초짜리 요청이
+      # 끝나기 전에 SIGKILL이 날아온다.
+      terminationGracePeriodSeconds: 40
+      # MySQL이 뜨기 전에 앱이 먼저 시작하면 커넥션 거부로 JVM이 그냥 종료된다(exit 1).
+      # startupProbe로는 못 막는다 — 프로세스가 죽어버리므로 probe가 볼 대상이 없다.
+      # compose의 `depends_on: service_healthy`에 해당하는 게 k8s에는 없어서 직접 기다린다.
+      # mysql 이미지를 재사용해 추가 이미지 pull을 만들지 않는다.
+      initContainers:
+        - name: wait-for-mysql
+          image: mysql:8.4
+          command:
+            - sh
+            - -c
+            - |
+              until mysqladmin ping -h mysql --silent; do
+                echo "MySQL 대기 중..."
+                sleep 2
+              done
+              echo "MySQL 준비됨"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+      containers:
+        - name: order-api
+          # kind에서는 `kind load docker-image`로 넣은 로컬 이미지를 쓴다.
+          # EKS에서는 배포 후 아래 명령으로 ECR 이미지로 교체한다:
+          #   kubectl -n deployment-lab set image deployment/order-api order-api=<ECR_URI>:<TAG>
+          image: deployment-lab:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DB_HOST
+              value: mysql
+            - name: DB_PORT
+              value: "3306"
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: mysql-database
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: mysql-user
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: mysql-password
+          resources:
+            requests:
+              cpu: 250m
+              # limit(1Gi)보다 낮게 잡았다. requests=limits=1Gi로 두면 t3.medium 1대에서
+              # 롤링 업데이트 시 surge 파드가 스케줄되지 못해 배포가 멈춘다.
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          # 기동 60초까지 허용(2s * 30). 기동이 느려도 liveness에 죽지 않게 막아준다.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-api
+  namespace: deployment-lab
+spec:
+  type: LoadBalancer
+  selector:
+    app: order-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,36 @@
+# 로컬 확인용. 여기까지는 비용이 들지 않는다.
+# 이미지는 개발 머신 아키텍처(Apple Silicon이면 arm64)로 빌드된다.
+# EKS로 보낼 이미지는 반드시 scripts/build-and-push.sh 로 linux/amd64로 빌드할 것.
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: deployment-lab-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+    container_name: deployment-lab-app
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_DATABASE}
+      DB_USERNAME: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy

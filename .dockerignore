@@ -1,0 +1,24 @@
+.git
+.gitignore
+.gitattributes
+.github
+
+# 빌드 산출물 — 컨테이너 안에서 새로 빌드한다
+build/
+.gradle/
+
+# 문서 / 로컬 설정
+README.md
+CLAUDE.md
+HELP.md
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+
+# 배포 관련 — 이미지에 들어갈 이유가 없다
+k8s/
+cluster.yaml
+docker-compose.yml
+scripts/
